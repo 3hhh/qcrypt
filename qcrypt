@@ -765,12 +765,10 @@ return 0
 #returns: 11, if the device mapper did not exist (wasn't open), 22 on cryptsetup errors during closing
 function closeDecryptedData {
 local mapperName="$1"
-local mapperNameEsc=""
-printf -v mapperNameEsc '%q' "$mapperName"
 
-! [ -b /dev/mapper/$mapperNameEsc ] && exit 11
+! [ -b "/dev/mapper/$mapperName" ] && exit 11
 
-cryptsetup close $mapperNameEsc || exit 22
+cryptsetup close "$mapperName" || exit 22
 exit 0
 }
 
@@ -821,7 +819,7 @@ local err=""
 local dst="${dsts[*]: -1}"
 local ret=-1
 b_info "Umounting the plaintext device inside ${dst}..." 0 1
-local cmd="findmnt -n -o TARGET -S /dev/mapper/$mapperNameEsc | head -n1 | xargs umount -A -R || exit 17"
+local cmd="findmnt -n -o TARGET -S /dev/mapper/$mapperNameEsc | head -n1 | xargs -r -d '\n' -- umount -A -R -- || exit 17"
 b_setBE 1
 b_dom0_qvmRun "$dst" "$cmd" &> /dev/null
 ret=$?
@@ -899,7 +897,7 @@ done
 
 closeSourceLoop "$sourceVM" "$sourceFile"
 
-[ -z "$err" ]
+[ -z "$err" ] || { B_ERR="Failed to correctly close the chain. Check the previous messages for errors. Last error: $err" ; B_E ; }
 }
 
 #dirtyClose [source VM] [source file] [key id] [destination 1] ... [destination n]
@@ -966,7 +964,6 @@ else
 fi
 
 b_info "Close done."
-return $ret
 }
 
 #detachLoop [file]
@@ -1410,7 +1407,11 @@ case "$(b_args_get 0)" in
 		;;
 
 	"status")
-		[ $# -gt 1 ] && statusSingleC || statusAllC
+		if [ $# -gt 1 ] ; then
+			statusSingleC
+		else
+			statusAllC
+		fi
 		;;
 
 	*)
