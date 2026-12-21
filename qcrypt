@@ -165,8 +165,7 @@ local vmDeps="cryptsetup
 losetup
 findmnt
 head
-tar
-xargs"
+tar"
 b_dom0_setVMDeps "$vmDeps"
 }
 
@@ -796,6 +795,19 @@ fi
 return 0
 }
 
+#umountPlaintext [mapper name]
+#Closes the given device mapper inside a target VM.
+#[mapper name]: Name of the device mapper to umount.
+#returns: 17, if the device mapper wasn't mounted and a non-zero exit code on errors
+function umountPlaintext {
+local mapperName="$1"
+local mp=""
+set -o pipefail
+
+mp="$(findmnt -n -o TARGET -S "/dev/mapper/$mapperName" | head -n1)" || exit 17
+umount -A -R -- "$mp"
+}
+
 #cleanClose [force flag] [shutdown flag] [source VM] [source file] [key id] [destination 1] ... [destination n]
 #Attempt to perform a "clean" close without shutting down any VMs.
 #returns: Exits with a zero status code if and only if all remnants on all VMs were detached.
@@ -811,17 +823,14 @@ declare -a dsts=("$@")
 
 #NOTE: we use the key ID as luks mapper name
 local mapperName="$keyId"
-local mapperNameEsc=""
-printf -v mapperNameEsc '%q' "$mapperName"
 
 #attempt umount in the final destination VM
 local err=""
 local dst="${dsts[*]: -1}"
 local ret=-1
 b_info "Umounting the plaintext device inside ${dst}..." 0 1
-local cmd="findmnt -n -o TARGET -S /dev/mapper/$mapperNameEsc | head -n1 | xargs -r -d '\n' -- umount -A -R -- || exit 17"
 b_setBE 1
-b_dom0_qvmRun "$dst" "$cmd" &> /dev/null
+b_dom0_execFuncIn "$dst" "" "umountPlaintext" - - "$mapperName" &> /dev/null
 ret=$?
 b_resetErrorHandler
 if [ $ret -eq 17 ] ; then
